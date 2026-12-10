@@ -55,7 +55,6 @@ There were many conversations I had with devs, engineering managers, mentors, an
 
 The core flow is driven by direct interaction from the user's coding agent or github PR. They can comment `@interleave test` on a pull request. Interleave boots the app in an isolated cloud sandbox, works out which user flows the change can break, and drives a real browser through each one. It responds on GitHub with a PR comment, an optional GitHub Actions check, and a dashboard report with a video of every case + detailed interaction events and logs for full observability.
 
-Could make these a gif
 ![Run review summary](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/run-summary.png)
 ![A failed case](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/case-failed.png)
 
@@ -231,7 +230,7 @@ The judge also does a few other jobs:
 
 # Evals
 
-Building an AI QA tool that's wrong is worse than not having one. A red ❌ on a clean PR teaches people to ignore it, and a green ✅ on a buggy PR is just as bad. So I built an eval suite to measure two things:
+Building an AI QA tool that's wrong is worse than not having one. False positives like a red X on a clean PR teaches people to ignore it, and a green check on a buggy PR is just as bad. So I built an eval suite to measure two things:
 - **False failures**: how often Interleave goes red on a clean PR
 - **False successes**: how often it goes green on a PR with a real bug
 
@@ -267,9 +266,9 @@ Reading through every failure by hand turned up a few clear problems:
 3. **Retries ran on dirty data.** Attempts shared the database, so a retry saw what the last attempt changed. In one run, a delete had already committed on attempt 1, so attempt 2 couldn't find the task and the judge called it an environment problem, hiding a real 500.
 4. **Native dialogs blocked the agent.** Any app using `confirm()` or htmx's `hx-confirm` stopped the agent completely.
 
-The good news: where tests actually reached the bug, they were solid. Wrong data and ignored filters were caught in 24 of 24 runs.
+I found that where tests actually reached the bug, they were solid. Wrong data and ignored filters were caught in 24 of 24 runs.
 
-I also found a bug in my own scoring: the PR comment counted *every* failed case as red, whatever the judge said. So users were actually seeing a red ❌ on 31.7% of clean runs, not 17.5%.
+However I also found a bug in my own scoring. The PR comment counted *every* failed case as red, whatever the judge said. So users were actually seeing a red on 31.7% of clean runs, not 17.5%.
 
 # The repair agent
 
