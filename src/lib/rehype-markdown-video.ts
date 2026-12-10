@@ -12,7 +12,8 @@ const isVideoSrc = (src: unknown): src is string =>
 
 const transformImagesToVideos = (node: HastNode) => {
   if (node.type === 'element' && node.tagName === 'img' && isVideoSrc(node.properties?.src)) {
-    const { src, alt } = node.properties ?? {};
+    // The markdown title doubles as the poster: ![alt](video.mp4 "poster.jpg")
+    const { src, alt, title } = node.properties ?? {};
 
     node.tagName = 'video';
     node.properties = {
@@ -21,6 +22,10 @@ const transformImagesToVideos = (node: HastNode) => {
       playsinline: true,
       preload: 'metadata'
     };
+
+    if (typeof title === 'string' && title.length > 0) {
+      node.properties.poster = title;
+    }
 
     if (typeof alt === 'string' && alt.length > 0) {
       node.properties['aria-label'] = alt;

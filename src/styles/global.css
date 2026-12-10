@@ -1062,6 +1062,40 @@ html[data-reading-mode="agent"] #agent-view {
   padding: 0.08rem 0.3rem;
 }
 
+.content-markdown table {
+  width: 100%;
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 0.92em;
+}
+
+.content-markdown th,
+.content-markdown td {
+  padding: 0.55rem 0.85rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.content-markdown th + th,
+.content-markdown td + td {
+  border-left: 1px solid var(--line);
+}
+
+.content-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.content-markdown th {
+  background: var(--code-bg);
+  color: var(--light);
+  font-weight: 600;
+}
+
 .content-markdown pre {
   margin: 1rem 0;
   border: 1px solid var(--line);

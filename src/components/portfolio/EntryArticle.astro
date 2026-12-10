@@ -71,3 +71,18 @@ const articleJsonLd = JSON.stringify({
 </article>
 
 <script type="application/ld+json" is:inline set:html={articleJsonLd} />
+
+<script>
+  // ClientRouter builds the new page in a parsed document and swaps it in.
+  // Media elements created there never run their load step, so a markdown
+  // video stays empty (NETWORK_NO_SOURCE) until a full reload. Kick them.
+  const loadMarkdownVideos = () => {
+    document.querySelectorAll<HTMLVideoElement>('[data-content-markdown] video').forEach((video) => {
+      if (video.networkState === HTMLMediaElement.NETWORK_EMPTY || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        video.load();
+      }
+    });
+  };
+
+  document.addEventListener('astro:page-load', loadMarkdownVideos);
+</script>
