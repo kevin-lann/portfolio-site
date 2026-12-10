@@ -50,7 +50,7 @@ Horus Scanner is a free-to-use platform for stock market research and signal sca
 - Interactive price charts with indicators
 - Agent mode: Do all of the above, using your favourite LLM with BYOK
 
-![Horus Scanner demo](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/horusapp_demo.mp4)
+![Horus Scanner demo](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/horusapp_demo_web.mp4 "https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/horusapp_demo_poster.jpg")
 
 The core of the platform is the Horus MCP server. It exists as a standalone open-source project (see GitHub link) and enables agents to gather live market data, scan for signals programatically, and generate charts. It's local-first, with your data stored in SQLite on disk for privacy. You can connect it to any local agent like Claude, Codex, OpenClaw, Hermes Agent etc.  
 

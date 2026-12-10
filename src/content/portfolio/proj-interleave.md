@@ -45,19 +45,19 @@ metadata:
 
 Interleave is an end to end agentic QA system that builds your app in a cloud sandbox, determines test cases for it based on a PR, and runs through them, returning hard evidence like videos and logs. It doesn't just see the UI, (which most AI QA tools are limited to), it has full observability over your full stack, database included. This allows it to make complete judgements and catch more than simple UI issues. 
 
-![Interleave Video](r2 link)
+![Interleave launch video](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave-launch-40s-electric-dreams.mp4 "https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave-launch-poster.jpg")
 
 There were many conversations I had with devs, engineering managers, mentors, and other founders that led this product to where it is today. I was fortunate enough to end up pitching it at TechTO's 2026 Canadian Rocketship event during the community open mic to hundreds of people in Toronto's tech startup ecosystem.
 
-![Pitch image](r2 link)
+![Pitching Interleave at TechTO](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/techto.jpg)
 
 # How Interleave Works
 
 The core flow is driven by direct interaction from the user's coding agent or github PR. They can comment `@interleave test` on a pull request. Interleave boots the app in an isolated cloud sandbox, works out which user flows the change can break, and drives a real browser through each one. It responds on GitHub with a PR comment, an optional GitHub Actions check, and a dashboard report with a video of every case + detailed interaction events and logs for full observability.
 
 Could make these a gif
-![Dashboard report](r2 link)
-![Judge notes](r2 link)
+![Run review summary](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/run-summary.png)
+![A failed case](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/case-failed.png)
 
 # How an app is built
 
@@ -187,7 +187,7 @@ test("Reject account settings save when name is too short", { tags: ["account", 
 
 Cases mix two kinds of steps. Normal Playwright-style code (`getByLabel`, `click`, `expect`) for things that are known and stable, and natural language `agent.act` / `agent.assert` steps for things that need to adapt to the page. The final assertion is always deterministic, so a case can't pass just because a model *felt* like it worked.
 
-![Orchestrator plan in the dashboard](r2 link)
+![Cases planned for a run](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/run-cases.png)
 
 ## The engine
 
@@ -205,7 +205,7 @@ Every attempt records:
 
 The database diff was one of my favourite features to build. After the app boots, Interleave installs audit triggers on every user table in Postgres. Each case then gets a `db_diff.json` of the inserts, updates and deletes that happened during it. So if a "Save" button shows a success toast but nothing was written to the database, Interleave can actually tell.
 
-![Case page with video, timeline and database tab](r2 link)
+![Database diff on a case page](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/case-database.png)
 
 ## The judge agent
 
@@ -227,7 +227,7 @@ The judge also does a few other jobs:
 - **Reviews passing cases**: a generated test can pass on an assertion that doesn't actually prove its claim. The judge compares two screenshots (before the last action and at the end) against the case's title. This one caused a lot of problems at first, more on that in the evals section.
 - **Rewrites broken cases**: a `test_defect` or `agent_limitation` case can be rewritten once by the orchestrator.
 
-![Judge notes on a failed case](r2 link)
+![Judge notes on a failed case](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/case-details.png)
 
 # Evals
 
@@ -250,8 +250,6 @@ Each PR runs 3 times since generated tests differ between runs, so one full eval
 That last one matters. Going red on a bug PR because of some unrelated flaky step isn't really a catch.
 
 ![Eval harness diagram](/imgs/interleave/interleave-evals.png)
-
-![Eval report](r2 link)
 
 ## First results
 
@@ -285,8 +283,6 @@ Once the agent says it's fixed, the new recipe is booted again in a **fresh sand
 
 I tested it on 5 deliberately broken recipes: a missing `DATABASE_URL`, the wrong Node version, missing migrations, a missing Redis service (where the cause only shows up in the health endpoint's response body), and all of those at once. It fixed all 5, each verified in a fresh sandbox, using at most 13 tool calls and $0.05 each. Most of the time is spent on restarts, since each one runs a full install and dev server compile.
 
-![Repair agent streaming in the CLI](r2 link)
-
 # Fixes to improve accuracy
 
 With the problems from the evals in hand, I worked through them one at a time and re-measured after each round.
@@ -299,7 +295,7 @@ With the problems from the evals in hand, I worked through them one at a time an
 
 **Reset the database between cases.** This fixed the dirty retry problem. For Postgres it's automatic, and for anything else you can set a `database.command` like I showed earlier.
 
-![PR comment with Needs a look](r2 link)
+![PR comment with Needs a look](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/pr-comment.png)
 
 After the first round (measured on Gemini models for cost, on the tuning split):
 
@@ -319,8 +315,8 @@ So Interleave stopped giving *wrong* answers, but it said "uncertain" too often.
 
 **Debug with agent.** Every failed case has a "Debug with agent" button that copies a prompt for Claude Code, Codex or Cursor. The prompt points the agent to the Interleave MCP server, which can pull up the case, its evidence and the run report, and trigger a new run once it's fixed.
 
-![Case library](r2 link)
-![Debug with agent](r2 link)
+![Case library](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/case-library.png)
+![Debug with agent](https://pub-ad1cb6a441e9477cb84db5696dccda76.r2.dev/interleave/debug-with-agent.png)
 
 # Limitations
 
@@ -331,7 +327,5 @@ Not everything worked out the way I wanted.
 I ran into this testing Interleave on my Horus Scanner app. A PR added thread folders, and the "delete folder" case kept getting blocked. When I watched the video, the issue was clear: the folder's menu button only shows up when you hover over the folder row. Since the button wasn't in the DOM's list of controls, the decision model wanted to tap the menu (89% sure) but had no target to tap. A screenshot based agent would have seen the row and tried hovering it. I worked around it by teaching the case writer to call `.hover()` in code first, but that only works when the diff or component code shows the control is hover-revealed. The real fix would be recording hover-revealed controls during the crawl.
 
 ![Why the hover menu was missed](/imgs/interleave/interleave-hover-limitation.png)
-
-![Horus Scanner hover menu](r2 link)
 
 **Complex, multi-service production systems are still unknown.** For hobbyist projects (one framework, a standard 3 tier architecture with a frontend, backend and database), this is proven. The product works as a sort of "Vercel for e2e verification": if your project already has a normal setup, it's very easy to get going. Horus Scanner was actually 3 separate repos (a Python MCP server, a Bun API and a Next.js frontend), and I had to merge them into a temporary monorepo just to test it. Bigger systems with many services, queues and third party dependencies haven't been tried, and I expect the recipe and repair agent would need a lot more work there.
