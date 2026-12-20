@@ -9,6 +9,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "generate:audio": "node scripts/generate-audio.mjs",
     "astro": "astro"
   },
   "dependencies": {
@@ -28,5 +29,8 @@
     "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.2.2",
     "video2ascii": "^1.1.1"
+  },
+  "devDependencies": {
+    "kokoro-js": "^1.2.1"
   }
 }

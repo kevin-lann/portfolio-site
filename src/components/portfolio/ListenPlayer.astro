@@ -1,0 +1,59 @@
+---
+interface Props {
+  audioSrc?: string;
+}
+
+const { audioSrc } = Astro.props;
+---
+
+<div class="listen-player" data-listen-player hidden role="region" aria-label="Article narration">
+  {audioSrc ? <audio data-listen-audio data-listen-src={audioSrc} preload="metadata"></audio> : null}
+  <button type="button" class="listen-control listen-close" data-listen-close aria-label="Stop listening" title="Stop listening (Esc)">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+    </svg>
+  </button>
+
+  <button type="button" class="listen-control listen-play" data-listen-play data-state="paused" aria-label="Play narration" title="Play">
+    <svg class="listen-icon-play" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <polygon points="7 4 20 12 7 20 7 4"></polygon>
+    </svg>
+    <svg class="listen-icon-pause" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <rect x="6" y="4" width="4" height="16"></rect>
+      <rect x="14" y="4" width="4" height="16"></rect>
+    </svg>
+  </button>
+
+  <div class="listen-bar">
+    <div
+      class="listen-track"
+      data-listen-track
+      role="slider"
+      tabindex="0"
+      aria-label="Narration position"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+    >
+      <div class="listen-track-fill" data-listen-fill></div>
+      <div class="listen-track-content">
+        <div class="listen-title-viewport" data-listen-title-viewport>
+          <div class="listen-title-track" data-listen-title-track>
+            <span data-listen-title></span>
+            <span data-listen-title aria-hidden="true"></span>
+          </div>
+        </div>
+        <span class="listen-time" data-listen-time>00:00</span>
+      </div>
+    </div>
+
+    <select class="listen-speed" data-listen-speed aria-label="Reading speed" title="Reading speed">
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1.0x</option>
+      <option value="1.25">1.25x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2.0x</option>
+    </select>
+  </div>
+</div>
