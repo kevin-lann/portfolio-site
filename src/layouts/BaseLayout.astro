@@ -373,6 +373,412 @@ const navGroups = (
           }
         }
 
+        // Listen-to-article narration (pre-generated neural audio)
+        const listenPlayer = document.querySelector('[data-listen-player]');
+        const listenHint = document.querySelector('[data-listen-toggle]');
+        const listenArticleTitle = document.querySelector('.entry-title');
+        let listenController = null;
+
+        if (listenPlayer instanceof HTMLElement && listenArticleTitle instanceof HTMLElement) {
+          const listenAudio = listenPlayer.querySelector('[data-listen-audio]');
+          const listenCloseBtn = listenPlayer.querySelector('[data-listen-close]');
+          const listenPlayBtn = listenPlayer.querySelector('[data-listen-play]');
+          const listenTrack = listenPlayer.querySelector('[data-listen-track]');
+          const listenFill = listenPlayer.querySelector('[data-listen-fill]');
+          const listenTime = listenPlayer.querySelector('[data-listen-time]');
+          const listenTitleViewport = listenPlayer.querySelector('[data-listen-title-viewport]');
+          const listenTitleTrack = listenPlayer.querySelector('[data-listen-title-track]');
+          const listenTitleSpans = listenPlayer.querySelectorAll('[data-listen-title]');
+          const listenSpeed = listenPlayer.querySelector('[data-listen-speed]');
+          const audioSrc = listenAudio instanceof HTMLAudioElement ? listenAudio.dataset.listenSrc || '' : '';
+          const hasAudio = Boolean(audioSrc);
+          const loadAudioSource = () => {
+            if (!(listenAudio instanceof HTMLAudioElement) || !audioSrc) return;
+            // ClientRouter swaps parsed media elements before they can load;
+            // assign the source after the swap so playback starts normally.
+            listenAudio.src = audioSrc;
+            listenAudio.load();
+          };
+          loadAudioSource();
+
+          const normalizeText = (value) => (value || '').replace(/\s+/g, ' ').trim();
+          const titleText = normalizeText(listenArticleTitle.textContent || document.title || '');
+          listenTitleSpans.forEach((span) => {
+            span.textContent = titleText;
+          });
+
+          const updateMarquee = () => {
+            if (!(listenTitleTrack instanceof HTMLElement) || !(listenTitleViewport instanceof HTMLElement)) return;
+            listenTitleTrack.classList.remove('is-scrolling');
+            const firstSpan = listenTitleSpans[0];
+            if (!firstSpan) return;
+            const viewportWidth = listenTitleViewport.clientWidth;
+            const contentWidth = firstSpan.getBoundingClientRect().width;
+            if (viewportWidth > 0 && contentWidth > viewportWidth + 2) {
+              const duration = Math.min(30, Math.max(5, (contentWidth + 8) / 38));
+              listenTitleTrack.style.setProperty('--listen-marquee-duration', duration.toFixed(2) + 's');
+              listenTitleTrack.classList.add('is-scrolling');
+            }
+          };
+
+          const formatListenTime = (seconds) => {
+            const totalSeconds = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+            const minutes = Math.floor(totalSeconds / 60);
+            const remainder = totalSeconds % 60;
+            return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+          };
+
+          const RATE_STORAGE_KEY = 'portfolio-listen-rate';
+          const validRates = [0.75, 1, 1.25, 1.5, 2];
+          let storedRate = 1;
+          try {
+            storedRate = parseFloat(window.localStorage.getItem(RATE_STORAGE_KEY) || '1');
+          } catch {
+            storedRate = 1;
+          }
+          let rate = validRates.includes(storedRate) ? storedRate : 1;
+          if (listenSpeed instanceof HTMLSelectElement) listenSpeed.value = String(rate);
+
+          let state = 'closed';
+          let currentTime = 0;
+          let duration = 0;
+          let rafId = 0;
+          let isScrubbing = false;
+          let scrubPointerId = null;
+          let scrubStartTime = 0;
+
+          const readDuration = () => {
+            if (listenAudio instanceof HTMLAudioElement && Number.isFinite(listenAudio.duration) && listenAudio.duration > 0) {
+              duration = listenAudio.duration;
+            }
+          };
+
+          const renderProgress = () => {
+            const fraction = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+            if (listenFill instanceof HTMLElement) {
+              listenFill.style.width = (fraction * 100).toFixed(2) + '%';
+            }
+            if (listenTrack instanceof HTMLElement) {
+              listenTrack.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+              listenTrack.setAttribute(
+                'aria-valuetext',
+                formatListenTime(currentTime) + ' of ' + formatListenTime(duration)
+              );
+            }
+            if (listenTime instanceof HTMLElement) {
+              listenTime.textContent = formatListenTime(currentTime);
+            }
+          };
+
+          const renderControls = () => {
+            if (listenPlayBtn instanceof HTMLElement) {
+              const isPlaying = state === 'playing' || state === 'loading';
+              listenPlayBtn.dataset.state = isPlaying ? 'playing' : 'paused';
+              const label =
+                state === 'error'
+                  ? 'Audio unavailable'
+                  : isPlaying
+                    ? 'Pause narration'
+                    : state === 'ended'
+                      ? 'Replay narration'
+                      : 'Play narration';
+              listenPlayBtn.setAttribute('aria-label', label);
+              listenPlayBtn.setAttribute(
+                'title',
+                state === 'error' ? 'Audio unavailable' : isPlaying ? 'Pause (P)' : state === 'ended' ? 'Replay (P)' : 'Play (P)'
+              );
+              if (listenPlayBtn instanceof HTMLButtonElement) {
+                listenPlayBtn.disabled = state === 'error';
+              }
+            }
+            if (listenHint instanceof HTMLElement) {
+              listenHint.setAttribute('aria-pressed', state === 'closed' ? 'false' : 'true');
+            }
+          };
+
+          const stopTicker = () => {
+            if (!rafId) return;
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          };
+
+          const tickProgress = () => {
+            rafId = 0;
+            if (state !== 'playing' || !(listenAudio instanceof HTMLAudioElement)) return;
+            if (!isScrubbing) {
+              currentTime = listenAudio.currentTime || 0;
+              renderProgress();
+            }
+            rafId = window.requestAnimationFrame(tickProgress);
+          };
+
+          const startTicker = () => {
+            if (rafId) return;
+            rafId = window.requestAnimationFrame(tickProgress);
+          };
+
+          const failPlayback = () => {
+            stopTicker();
+            state = 'error';
+            renderControls();
+          };
+
+          const startListen = () => {
+            if (state !== 'closed') return;
+            if (!(listenAudio instanceof HTMLAudioElement) || !hasAudio) {
+              state = 'error';
+              renderControls();
+              return;
+            }
+            if (!listenAudio.getAttribute('src')) loadAudioSource();
+            listenPlayer.hidden = false;
+            state = 'loading';
+            currentTime = 0;
+            duration = 0;
+            listenAudio.playbackRate = rate;
+            renderControls();
+            renderProgress();
+            window.requestAnimationFrame(updateMarquee);
+            const playPromise = listenAudio.play();
+            if (playPromise) {
+              playPromise.catch((error) => {
+                if (error instanceof DOMException && error.name === 'AbortError') return;
+                if (error instanceof DOMException && error.name === 'NotAllowedError') {
+                  stopTicker();
+                  state = 'paused';
+                  renderControls();
+                  return;
+                }
+                failPlayback();
+              });
+            }
+          };
+
+          const stopListen = () => {
+            stopTicker();
+            if (listenAudio instanceof HTMLAudioElement) {
+              listenAudio.pause();
+              try {
+                listenAudio.currentTime = 0;
+              } catch {
+                // Metadata may not be loaded yet.
+              }
+            }
+            state = 'closed';
+            currentTime = 0;
+            isScrubbing = false;
+            scrubPointerId = null;
+            listenPlayer.hidden = true;
+            renderControls();
+            renderProgress();
+          };
+
+          const togglePlayback = () => {
+            if (state === 'closed') return;
+            if (!(listenAudio instanceof HTMLAudioElement)) return;
+            if (state === 'playing' || state === 'loading') {
+              listenAudio.pause();
+              return;
+            }
+            if (state === 'error') return;
+            if (state === 'ended' || currentTime >= duration - 0.05) {
+              listenAudio.currentTime = 0;
+              currentTime = 0;
+            }
+            listenAudio.playbackRate = rate;
+            const playPromise = listenAudio.play();
+            if (playPromise) {
+              playPromise.catch((error) => {
+                if (error instanceof DOMException && error.name === 'AbortError') return;
+                if (error instanceof DOMException && error.name === 'NotAllowedError') {
+                  stopTicker();
+                  state = 'paused';
+                  renderControls();
+                  return;
+                }
+                failPlayback();
+              });
+            }
+          };
+
+          const applySeek = (targetTime) => {
+            if (!(listenAudio instanceof HTMLAudioElement) || duration <= 0) return;
+            const clamped = Math.min(duration, Math.max(0, targetTime));
+            currentTime = clamped;
+            try {
+              listenAudio.currentTime = clamped;
+            } catch {
+              // Seeking can fail before metadata loads.
+            }
+            if (state === 'ended' && clamped < duration - 0.05) {
+              state = listenAudio.paused ? 'paused' : 'playing';
+              renderControls();
+            }
+            renderProgress();
+          };
+
+          const fractionFromPointer = (event) => {
+            if (!(listenTrack instanceof HTMLElement)) return 0;
+            const rect = listenTrack.getBoundingClientRect();
+            if (!rect.width) return 0;
+            return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+          };
+
+          const previewFraction = (fraction) => {
+            currentTime = duration > 0 ? Math.min(1, Math.max(0, fraction)) * duration : 0;
+            renderProgress();
+          };
+
+          if (listenAudio instanceof HTMLAudioElement) {
+            listenAudio.addEventListener('loadedmetadata', () => {
+              readDuration();
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('durationchange', () => {
+              readDuration();
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('timeupdate', () => {
+              if (isScrubbing || state === 'closed') return;
+              currentTime = listenAudio.currentTime || 0;
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('playing', () => {
+              if (state === 'closed') return;
+              readDuration();
+              state = 'playing';
+              startTicker();
+              renderControls();
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('pause', () => {
+              if (state === 'closed' || state === 'ended') return;
+              stopTicker();
+              currentTime = listenAudio.currentTime || 0;
+              state = 'paused';
+              renderControls();
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('ended', () => {
+              stopTicker();
+              state = 'ended';
+              currentTime = duration || listenAudio.currentTime || 0;
+              renderControls();
+              renderProgress();
+            }, withSignal());
+            listenAudio.addEventListener('error', () => {
+              if (state === 'closed') return;
+              failPlayback();
+            }, withSignal());
+          }
+
+          if (listenCloseBtn instanceof HTMLButtonElement) {
+            listenCloseBtn.addEventListener('click', stopListen, withSignal());
+          }
+          if (listenPlayBtn instanceof HTMLButtonElement) {
+            listenPlayBtn.addEventListener('click', togglePlayback, withSignal());
+          }
+          if (listenHint instanceof HTMLButtonElement) {
+            listenHint.addEventListener('click', () => {
+              if (state === 'closed') startListen();
+              else stopListen();
+            }, withSignal());
+          }
+          if (listenSpeed instanceof HTMLSelectElement) {
+            listenSpeed.addEventListener('change', () => {
+              const nextRate = parseFloat(listenSpeed.value);
+              if (!Number.isFinite(nextRate) || !validRates.includes(nextRate)) return;
+              rate = nextRate;
+              if (listenAudio instanceof HTMLAudioElement) listenAudio.playbackRate = rate;
+              try {
+                window.localStorage.setItem(RATE_STORAGE_KEY, String(rate));
+              } catch {
+                // Storage can be unavailable. Speed still applies to this session.
+              }
+            }, withSignal());
+          }
+
+          if (listenTrack instanceof HTMLElement) {
+            listenTrack.addEventListener('pointerdown', (event) => {
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
+              if (duration <= 0) return;
+              isScrubbing = true;
+              scrubPointerId = event.pointerId;
+              scrubStartTime = currentTime;
+              listenTrack.setPointerCapture(event.pointerId);
+              previewFraction(fractionFromPointer(event));
+              event.preventDefault();
+            }, withSignal());
+
+            listenTrack.addEventListener('pointermove', (event) => {
+              if (!isScrubbing || event.pointerId !== scrubPointerId) return;
+              previewFraction(fractionFromPointer(event));
+            }, withSignal());
+
+            const endScrubbing = (event) => {
+              if (!isScrubbing || event.pointerId !== scrubPointerId) return;
+              isScrubbing = false;
+              scrubPointerId = null;
+              try {
+                listenTrack.releasePointerCapture(event.pointerId);
+              } catch {
+                // Pointer capture can already be released.
+              }
+              const fraction = fractionFromPointer(event);
+              previewFraction(fraction);
+              applySeek(fraction * duration);
+            };
+            listenTrack.addEventListener('pointerup', endScrubbing, withSignal());
+            listenTrack.addEventListener('pointercancel', (event) => {
+              if (!isScrubbing || event.pointerId !== scrubPointerId) return;
+              isScrubbing = false;
+              scrubPointerId = null;
+              currentTime = scrubStartTime;
+              renderProgress();
+            }, withSignal());
+
+            listenTrack.addEventListener('keydown', (event) => {
+              if (event.key === ' ' || event.key === 'Enter') {
+                event.preventDefault();
+                event.stopPropagation();
+                togglePlayback();
+                return;
+              }
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (duration <= 0) return;
+              const step = event.shiftKey ? 15 : 5;
+              const delta = event.key === 'ArrowRight' ? step : -step;
+              applySeek(currentTime + delta);
+            }, withSignal());
+          }
+
+          window.addEventListener('resize', () => {
+            if (!listenPlayer.hidden) window.requestAnimationFrame(updateMarquee);
+          }, withSignal({ passive: true }));
+
+          pageController.signal.addEventListener('abort', () => {
+            if (state === 'closed') return;
+            stopTicker();
+            if (listenAudio instanceof HTMLAudioElement) listenAudio.pause();
+            state = 'closed';
+          }, { once: true });
+
+          renderControls();
+          renderProgress();
+
+          listenController = {
+            toggle: () => {
+              if (state === 'closed') startListen();
+              else stopListen();
+            },
+            stop: stopListen,
+            togglePause: togglePlayback,
+            isOpen: () => state !== 'closed'
+          };
+        }
+
         // Arrow-key navigation between entries (home + article pages)
         const handleArrowNavigation = (key) => {
           const selectableEntries = Array.from(
@@ -404,13 +810,23 @@ const navGroups = (
             return;
           }
 
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+
           const target = event.target;
           const isTyping =
             target instanceof HTMLElement &&
-            (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT' ||
+              target.isContentEditable);
           if (isTyping) return;
 
           const key = event.key.toLowerCase();
+
+          if (key === 'escape' && listenController?.isOpen()) {
+            listenController.stop();
+            return;
+          }
 
           if (key === 'f') {
             if (document.fullscreenElement) {
@@ -421,7 +837,21 @@ const navGroups = (
             return;
           }
 
-          if (key === 'l') return setColorMode('light');
+          if (key === 'l') {
+            if (event.shiftKey) return setColorMode('light');
+            if (listenController) {
+              event.preventDefault();
+              listenController.toggle();
+            }
+            return;
+          }
+
+          if (key === 'p' && listenController?.isOpen()) {
+            event.preventDefault();
+            listenController.togglePause();
+            return;
+          }
+
           if (key === 'd') return setColorMode('dark');
           if (key === 's') return setColorMode('summer', { playAmbience: true });
           if (key === 'n') return setColorMode('night', { playAmbience: true });
